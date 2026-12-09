@@ -1,0 +1,899 @@
+<Window x:Class="ThreatX.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="ThreatX" Width="1360" Height="860" MinWidth="1040" MinHeight="640"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource BgBrush}" Foreground="{StaticResource TextBrush}"
+        FontFamily="{StaticResource UiFont}" FontSize="13"
+        Icon="pack://application:,,,/Assets/threatx.ico"
+        UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="44" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/>
+    </WindowChrome.WindowChrome>
+
+    <Window.Resources>
+        <!-- One event in the timeline -->
+        <DataTemplate x:Key="TimelineItemTemplate">
+            <Grid Margin="2,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="62"/>
+                    <ColumnDefinition Width="26"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding TimeText}" FontFamily="{StaticResource MonoFont}" FontSize="12"
+                           Foreground="{StaticResource SubtleTextBrush}" HorizontalAlignment="Right" Margin="0,18,0,0"/>
+                <Grid Grid.Column="1">
+                    <Rectangle Width="2" Fill="{StaticResource BorderBrush}" HorizontalAlignment="Center"/>
+                    <Ellipse Width="13" Height="13" Fill="{Binding SeverityColor}" Stroke="{StaticResource BgBrush}" StrokeThickness="2.5"
+                             VerticalAlignment="Top" HorizontalAlignment="Center" Margin="0,19,0,0"/>
+                </Grid>
+                <Border Grid.Column="2" Margin="2,6,0,6" Padding="14,10" CornerRadius="10"
+                        Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1">
+                    <StackPanel>
+                        <DockPanel LastChildFill="True">
+                            <Border DockPanel.Dock="Right" CornerRadius="5" Padding="7,2" Margin="8,0,0,0" Background="{Binding SeverityColor}" VerticalAlignment="Top">
+                                <TextBlock Text="{Binding SeverityText}" FontSize="10" FontWeight="Bold" Foreground="#0A0E17"/>
+                            </Border>
+                            <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                        </DockPanel>
+                        <DockPanel Margin="0,6,0,0" LastChildFill="True">
+                            <Border CornerRadius="5" Padding="7,1" Margin="0,0,8,0" BorderThickness="1" BorderBrush="{Binding CategoryColor}">
+                                <TextBlock Text="{Binding CategoryName}" FontSize="11" Foreground="{Binding CategoryColor}"/>
+                            </Border>
+                            <TextBlock Text="{Binding SourceSummary}" FontSize="12" Foreground="{StaticResource SubtleTextBrush}"
+                                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                        </DockPanel>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </DataTemplate>
+
+        <!-- Horizontal bar row (Statistics tab) -->
+        <DataTemplate x:Key="BarRowTemplate">
+            <Grid Margin="0,4">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="170"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="56"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Label}"/>
+                    <TextBlock Text="{Binding Sub}" FontSize="11" Foreground="{StaticResource SubtleTextBrush}" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+                <Border Grid.Column="1" Height="10" CornerRadius="5" Background="{StaticResource Panel2Brush}" Margin="8,0" VerticalAlignment="Center">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="{Binding BarStar}"/>
+                            <ColumnDefinition Width="{Binding RestStar}"/>
+                        </Grid.ColumnDefinitions>
+                        <Border CornerRadius="5" Background="{Binding Color}"/>
+                    </Grid>
+                </Border>
+                <TextBlock Grid.Column="2" Text="{Binding Count, StringFormat={}{0:N0}}" HorizontalAlignment="Right" VerticalAlignment="Center" FontWeight="SemiBold"/>
+            </Grid>
+        </DataTemplate>
+
+        <Style x:Key="StatValue" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="26"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Margin" Value="0,4,0,0"/>
+        </Style>
+    </Window.Resources>
+
+    <Border x:Name="Root" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="44"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <!-- ============ Title bar ============ -->
+            <Grid Grid.Row="0" Background="{StaticResource PanelBrush}">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
+                    <Image Source="pack://application:,,,/Assets/threatx.ico" Width="20" Height="20" Margin="0,0,10,0"/>
+                    <TextBlock Text="Threat" FontSize="15" FontWeight="Bold"/>
+                    <TextBlock Text="X" FontSize="15" FontWeight="Bold" Foreground="{StaticResource Accent2Brush}"/>
+                    <Border CornerRadius="10" Padding="10,2" Margin="16,0,0,0" Background="#12352B" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse Width="7" Height="7" Fill="{StaticResource OkBrush}" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="TitleStatus" Text="Starting…" FontSize="11" Foreground="{StaticResource OkBrush}"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" WindowChrome.IsHitTestVisibleInChrome="True">
+                    <Button x:Name="MinBtn" Style="{StaticResource ChromeButton}" Content="&#xE921;" Click="MinBtn_Click" ToolTip="Minimise"/>
+                    <Button x:Name="MaxBtn" Style="{StaticResource ChromeButton}" Content="&#xE922;" Click="MaxBtn_Click" ToolTip="Maximise"/>
+                    <Button x:Name="CloseBtn" Style="{StaticResource CloseButton}" Content="&#xE8BB;" Click="CloseBtn_Click" ToolTip="Close to tray (ThreatX keeps running)"/>
+                </StackPanel>
+            </Grid>
+
+            <!-- ============ Summary cards ============ -->
+            <UniformGrid Grid.Row="1" Rows="1" Margin="20,16,20,0">
+                <Border Style="{StaticResource Card}" Margin="0,0,12,0">
+                    <StackPanel>
+                        <TextBlock Text="THREATS TODAY" Style="{StaticResource Subtle}" FontWeight="SemiBold"/>
+                        <TextBlock x:Name="TodayCount" Text="0" Style="{StaticResource StatValue}"/>
+                        <TextBlock x:Name="TodaySub" Text="" Style="{StaticResource Subtle}"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Card}" Margin="0,0,12,0">
+                    <StackPanel>
+                        <TextBlock Text="LAST 7 DAYS" Style="{StaticResource Subtle}" FontWeight="SemiBold"/>
+                        <TextBlock x:Name="WeekCount" Text="0" Style="{StaticResource StatValue}"/>
+                        <TextBlock x:Name="WeekSub" Text="" Style="{StaticResource Subtle}"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Card}" Margin="0,0,12,0">
+                    <StackPanel>
+                        <TextBlock Text="HIGH / CRITICAL (24 H)" Style="{StaticResource Subtle}" FontWeight="SemiBold"/>
+                        <TextBlock x:Name="HighCount" Text="0" Style="{StaticResource StatValue}" Foreground="#FF7A45"/>
+                        <TextBlock x:Name="HighSub" Text="" Style="{StaticResource Subtle}"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Card}" Margin="0,0,12,0">
+                    <StackPanel>
+                        <TextBlock Text="THREAT INDICATORS LOADED" Style="{StaticResource Subtle}" FontWeight="SemiBold"/>
+                        <TextBlock x:Name="IntelCount" Text="0" Style="{StaticResource StatValue}" Foreground="{StaticResource Accent2Brush}"/>
+                        <TextBlock x:Name="IntelSub" Text="" Style="{StaticResource Subtle}"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <TextBlock Text="PROTECTION MODULES" Style="{StaticResource Subtle}" FontWeight="SemiBold"/>
+                        <TextBlock x:Name="ModulesCount" Text="–" Style="{StaticResource StatValue}" Foreground="{StaticResource OkBrush}"/>
+                        <TextBlock x:Name="ModulesSub" Text="" Style="{StaticResource Subtle}"/>
+                    </StackPanel>
+                </Border>
+            </UniformGrid>
+
+            <!-- ============ Filter bar ============ -->
+            <Border x:Name="FilterBar" Grid.Row="2" Style="{StaticResource Card}" Margin="20,12,20,0" Padding="12,8">
+                <DockPanel LastChildFill="False">
+                    <TextBlock Text="Filter" VerticalAlignment="Center" Foreground="{StaticResource SubtleTextBrush}" Margin="4,0,12,0"/>
+                    <ComboBox x:Name="TypeFilter" Width="210" Margin="0,0,8,0" SelectionChanged="Filter_Changed" ToolTip="Threat type"/>
+                    <ComboBox x:Name="CountryFilter" Width="210" Margin="0,0,8,0" SelectionChanged="Filter_Changed" ToolTip="Source location"/>
+                    <ComboBox x:Name="SeverityFilter" Width="150" Margin="0,0,8,0" SelectionChanged="Filter_Changed" ToolTip="Minimum severity"/>
+                    <TextBox x:Name="SearchBox" Width="240" Margin="0,0,8,0" TextChanged="Search_Changed" ToolTip="Search IP, domain, file, process, malware name…"/>
+                    <Button x:Name="ClearFiltersBtn" Content="Clear" Margin="0" Click="ClearFilters_Click"/>
+                    <Button x:Name="ExportBtn" DockPanel.Dock="Right" Content="Export CSV" Margin="0" Click="Export_Click"/>
+                    <TextBlock x:Name="FilterCount" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="0,0,12,0" Foreground="{StaticResource SubtleTextBrush}"/>
+                </DockPanel>
+            </Border>
+
+            <!-- ============ Tabs ============ -->
+            <TabControl x:Name="Tabs" Grid.Row="3" Margin="20,12,20,16" SelectionChanged="Tabs_SelectionChanged">
+
+                <!-- ===== Timeline ===== -->
+                <TabItem x:Name="TimelineTab" Header="Timeline">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="16"/>
+                            <ColumnDefinition Width="430"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid>
+                            <ListBox x:Name="TimelineList" ItemTemplate="{StaticResource TimelineItemTemplate}"
+                                     SelectionChanged="TimelineList_SelectionChanged" SelectionMode="Extended"
+                                     PreviewKeyDown="TimelineList_PreviewKeyDown"
+                                     VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.IsVirtualizingWhenGrouping="True"
+                                     VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel">
+                                <ListBox.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="Delete" InputGestureText="Del" Click="DeleteSelected_Click"/>
+                                        <MenuItem Header="Delete all like this…" Click="DeleteSimilar_Click"/>
+                                        <MenuItem Header="Delete everything shown…" Click="DeleteShown_Click"/>
+                                        <Separator/>
+                                        <MenuItem Header="Copy details" Click="Copy_Click"/>
+                                    </ContextMenu>
+                                </ListBox.ContextMenu>
+                                <ListBox.GroupStyle>
+                                    <GroupStyle>
+                                        <GroupStyle.HeaderTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Orientation="Horizontal" Margin="8,14,0,4">
+                                                    <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource Accent2Brush}"/>
+                                                    <TextBlock Text="{Binding ItemCount, StringFormat={}  ·  {0} events}" FontSize="12" Foreground="{StaticResource SubtleTextBrush}"/>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </GroupStyle.HeaderTemplate>
+                                    </GroupStyle>
+                                </ListBox.GroupStyle>
+                            </ListBox>
+                            <StackPanel x:Name="EmptyTimeline" VerticalAlignment="Center" HorizontalAlignment="Center" Visibility="Collapsed">
+                                <TextBlock Text="🛡" FontSize="48" HorizontalAlignment="Center" FontFamily="Segoe UI Emoji"/>
+                                <TextBlock Text="No threats to show" Style="{StaticResource H1}" HorizontalAlignment="Center" Margin="0,8,0,4"/>
+                                <TextBlock x:Name="EmptyTimelineSub" Text="ThreatX is watching. Detected threats will appear here." Style="{StaticResource Subtle}" HorizontalAlignment="Center"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Details panel -->
+                        <Border Grid.Column="2" Style="{StaticResource Card}" Padding="0">
+                            <Grid>
+                                <StackPanel x:Name="DetailsPlaceholder" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="24">
+                                    <TextBlock Text="Select a threat" Style="{StaticResource H2}" HorizontalAlignment="Center"/>
+                                    <TextBlock Text="Click any event in the timeline to see everything ThreatX knows about it: source IP, location, network owner, process, file, intel source and more."
+                                               Style="{StaticResource Subtle}" TextAlignment="Center"/>
+                                </StackPanel>
+                                <ScrollViewer x:Name="DetailsPanel" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Padding="20">
+                                    <StackPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                            <Border x:Name="DetSeverity" CornerRadius="5" Padding="8,2" Margin="0,0,8,0">
+                                                <TextBlock x:Name="DetSeverityText" FontSize="11" FontWeight="Bold" Foreground="#0A0E17"/>
+                                            </Border>
+                                            <Border x:Name="DetCategory" CornerRadius="5" Padding="8,2" BorderThickness="1">
+                                                <TextBlock x:Name="DetCategoryText" FontSize="11"/>
+                                            </Border>
+                                        </StackPanel>
+                                        <TextBlock x:Name="DetTitle" Style="{StaticResource H1}" TextWrapping="Wrap"/>
+                                        <TextBlock x:Name="DetDescription" Style="{StaticResource Subtle}" FontSize="13" Margin="0,8,0,14"/>
+                                        <WrapPanel Margin="0,0,0,8">
+                                            <Button x:Name="BlockBtn" Content="Block IP" Style="{StaticResource PrimaryButton}" Click="Block_Click"/>
+                                            <Button x:Name="UnblockBtn" Content="Unblock IP" Click="Unblock_Click"/>
+                                            <Button x:Name="BlockAppBtn" Content="Block this app…" Click="BlockApp_Click"/>
+                                            <Button x:Name="IgnoreBtn" Content="Don't alert about this again" Click="IgnoreAlert_Click"
+                                                    ToolTip="Adds this program, task or rule to the ignore list in Settings → Intrusion detection"/>
+                                            <Button x:Name="CopyBtn" Content="Copy details" Click="Copy_Click"/>
+                                            <Button x:Name="DeleteBtn" Content="Delete" Click="DeleteSelected_Click"
+                                                    ToolTip="Remove this entry from the threat log (Del). Right-click the timeline for more delete options."/>
+                                            <Button x:Name="AbuseBtn" Content="AbuseIPDB ↗" Click="Abuse_Click"/>
+                                            <Button x:Name="VtBtn" Content="VirusTotal ↗" Click="Vt_Click"/>
+                                            <Button x:Name="MapBtn" Content="Map ↗" Click="Map_Click"/>
+                                            <Button x:Name="FolderBtn" Content="Open file location" Click="Folder_Click"/>
+                                        </WrapPanel>
+                                        <Rectangle Height="1" Fill="{StaticResource BorderBrush}" Margin="0,4,0,8"/>
+                                        <ItemsControl x:Name="DetRows">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Grid Margin="0,5">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="130"/>
+                                                            <ColumnDefinition Width="*"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Text="{Binding Label}" Foreground="{StaticResource SubtleTextBrush}" FontSize="12" Margin="0,1,8,0"/>
+                                                        <TextBox Grid.Column="1" Text="{Binding Value, Mode=OneWay}" Style="{StaticResource ValueBox}"/>
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </Grid>
+                        </Border>
+                    </Grid>
+                </TabItem>
+
+                <!-- ===== Threat types ===== -->
+                <TabItem x:Name="TypesTab" Header="Threat Types">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <ItemsControl x:Name="TypeCards">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel/>
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Width="300" Margin="0,0,14,14" Style="{StaticResource Card}" Padding="0" Opacity="{Binding Opacity}">
+                                        <Grid>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="4"/>
+                                                <RowDefinition Height="*"/>
+                                            </Grid.RowDefinitions>
+                                            <Border CornerRadius="12,12,0,0" Background="{Binding Color}"/>
+                                            <StackPanel Grid.Row="1" Margin="16,12,16,14">
+                                                <DockPanel>
+                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Count, StringFormat={}{0:N0}}" FontSize="26" FontWeight="SemiBold" Foreground="{Binding Color}"/>
+                                                    <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                                </DockPanel>
+                                                <TextBlock Text="{Binding LastSeen}" Style="{StaticResource Subtle}" Margin="0,2,0,8"/>
+                                                <TextBlock Text="{Binding Description}" Style="{StaticResource Subtle}" Height="64"/>
+                                                <Button Content="View in timeline →" Tag="{Binding Category}" Click="ViewCategory_Click" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </TabItem>
+
+                <!-- ===== Statistics ===== -->
+                <TabItem x:Name="StatsTab" Header="Statistics">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                                <StackPanel>
+                                    <TextBlock Text="Detections over the last 14 days" Style="{StaticResource H2}"/>
+                                    <ItemsControl x:Name="DayBars" Height="170">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <UniformGrid Rows="1"/>
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid Margin="4,0" ToolTip="{Binding Tooltip}">
+                                                    <Grid.RowDefinitions>
+                                                        <RowDefinition Height="Auto"/>
+                                                        <RowDefinition Height="*"/>
+                                                        <RowDefinition Height="Auto"/>
+                                                    </Grid.RowDefinitions>
+                                                    <TextBlock Text="{Binding Count}" HorizontalAlignment="Center" FontSize="11" Foreground="{StaticResource SubtleTextBrush}"/>
+                                                    <Grid Grid.Row="1" Margin="0,4">
+                                                        <Grid.RowDefinitions>
+                                                            <RowDefinition Height="{Binding RestStar}"/>
+                                                            <RowDefinition Height="{Binding BarStar}"/>
+                                                        </Grid.RowDefinitions>
+                                                        <Border Grid.Row="1" CornerRadius="5,5,2,2" Background="{StaticResource AccentGradient}" MinHeight="2"/>
+                                                    </Grid>
+                                                    <TextBlock Grid.Row="2" Text="{Binding Label}" HorizontalAlignment="Center" FontSize="11" Foreground="{StaticResource SubtleTextBrush}"/>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="14"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="14"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Border Style="{StaticResource Card}">
+                                    <StackPanel>
+                                        <TextBlock Text="Times detected, by threat type" Style="{StaticResource H2}"/>
+                                        <ItemsControl x:Name="ByTypeList" ItemTemplate="{StaticResource BarRowTemplate}"/>
+                                    </StackPanel>
+                                </Border>
+                                <Border Grid.Column="2" Style="{StaticResource Card}">
+                                    <StackPanel>
+                                        <TextBlock Text="By source location" Style="{StaticResource H2}"/>
+                                        <ItemsControl x:Name="ByCountryList" ItemTemplate="{StaticResource BarRowTemplate}"/>
+                                    </StackPanel>
+                                </Border>
+                                <Border Grid.Column="4" Style="{StaticResource Card}">
+                                    <StackPanel>
+                                        <TextBlock Text="Top source IPs and domains" Style="{StaticResource H2}"/>
+                                        <ItemsControl x:Name="TopSourceList" ItemTemplate="{StaticResource BarRowTemplate}"/>
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+
+                <!-- ===== Live traffic ===== -->
+                <TabItem x:Name="TrafficTab" Header="Live Traffic">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <UniformGrid Rows="1" Margin="0,0,0,12">
+                            <Border Style="{StaticResource Card}" Margin="0,0,10,0" Padding="14,10">
+                                <StackPanel><TextBlock Text="DOWNLOAD" Style="{StaticResource Subtle}"/><TextBlock x:Name="TrafficDown" Text="–" FontSize="20" FontWeight="SemiBold"/></StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource Card}" Margin="0,0,10,0" Padding="14,10">
+                                <StackPanel><TextBlock Text="UPLOAD" Style="{StaticResource Subtle}"/><TextBlock x:Name="TrafficUp" Text="–" FontSize="20" FontWeight="SemiBold"/></StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource Card}" Margin="0,0,10,0" Padding="14,10">
+                                <StackPanel><TextBlock Text="CONNECTIONS" Style="{StaticResource Subtle}"/><TextBlock x:Name="TrafficConns" Text="–" FontSize="20" FontWeight="SemiBold"/></StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource Card}" Margin="0,0,10,0" Padding="14,10">
+                                <StackPanel><TextBlock Text="INBOUND / OUTBOUND" Style="{StaticResource Subtle}"/><TextBlock x:Name="TrafficInOut" Text="–" FontSize="20" FontWeight="SemiBold"/></StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource Card}" Margin="0,0,10,0" Padding="14,10">
+                                <StackPanel><TextBlock Text="INTERNET HOSTS" Style="{StaticResource Subtle}"/><TextBlock x:Name="TrafficHosts" Text="–" FontSize="20" FontWeight="SemiBold"/></StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource Card}" Padding="14,10">
+                                <StackPanel><TextBlock Text="FLAGGED NOW" Style="{StaticResource Subtle}"/><TextBlock x:Name="TrafficFlagged" Text="–" FontSize="20" FontWeight="SemiBold" Foreground="{StaticResource DangerBrush}"/></StackPanel>
+                            </Border>
+                        </UniformGrid>
+                        <DockPanel Grid.Row="1" Margin="0,0,0,8" LastChildFill="False">
+                            <CheckBox x:Name="OnlyFlagged" Content="Only show flagged connections" Click="OnlyFlagged_Click"/>
+                            <CheckBox x:Name="HideLocal" Content="Hide local-network connections" Click="OnlyFlagged_Click"/>
+                            <TextBlock x:Name="TrafficCapture" DockPanel.Dock="Right" Style="{StaticResource Subtle}" VerticalAlignment="Center"/>
+                        </DockPanel>
+                        <Border Grid.Row="2" Style="{StaticResource Card}" Padding="4">
+                            <DataGrid x:Name="TrafficGrid" ToolTip="Right-click a connection to block that app">
+                                <DataGrid.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="Block this app (all traffic)…" Click="CtxBlockAll_Click"/>
+                                        <MenuItem Header="Block this app's outgoing traffic…" Click="CtxBlockOut_Click"/>
+                                        <MenuItem Header="Block this app from this address…" Click="CtxBlockAddress_Click"/>
+                                        <MenuItem Header="Block this app on this port…" Click="CtxBlockPort_Click"/>
+                                        <Separator/>
+                                        <MenuItem Header="Block this remote IP for all apps" Click="CtxBlockIp_Click"/>
+                                        <MenuItem Header="Copy connection details" Click="CtxCopy_Click"/>
+                                    </ContextMenu>
+                                </DataGrid.ContextMenu>
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Process" Binding="{Binding Process}" Width="160"/>
+                                    <DataGridTextColumn Header="PID" Binding="{Binding Pid}" Width="60"/>
+                                    <DataGridTextColumn Header="Dir" Binding="{Binding Direction}" Width="45"/>
+                                    <DataGridTextColumn Header="Remote" Binding="{Binding Remote}" Width="190"/>
+                                    <DataGridTextColumn Header="Domain" Binding="{Binding Domain}" Width="200"/>
+                                    <DataGridTextColumn Header="Location" Binding="{Binding Country}" Width="140"/>
+                                    <DataGridTextColumn Header="Network owner" Binding="{Binding Owner}" Width="180"/>
+                                    <DataGridTextColumn Header="State" Binding="{Binding State}" Width="95"/>
+                                    <DataGridTextColumn Header="Local" Binding="{Binding Local}" Width="150"/>
+                                    <DataGridTextColumn Header="Threat intel" Binding="{Binding Intel}" Width="*"/>
+                                </DataGrid.Columns>
+                                <DataGrid.RowStyle>
+                                    <Style TargetType="DataGridRow">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Flagged}" Value="True">
+                                                <Setter Property="Foreground" Value="#FF8080"/>
+                                                <Setter Property="FontWeight" Value="SemiBold"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </DataGrid.RowStyle>
+                            </DataGrid>
+                        </Border>
+                    </Grid>
+                </TabItem>
+
+                <!-- ===== Firewall rules ===== -->
+                <TabItem x:Name="FirewallTab" Header="Firewall Rules">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                            <DockPanel LastChildFill="False">
+                                <StackPanel MaxWidth="700">
+                                    <TextBlock Text="Apps blocked by ThreatX" Style="{StaticResource H2}"/>
+                                    <TextBlock Style="{StaticResource Subtle}" Text="Each row is a Windows Firewall rule ThreatX created. Block apps from a threat's details, by right-clicking a connection in Live Traffic, or with 'Block an app…'. Temporary blocks are removed automatically when they expire."/>
+                                    <TextBlock x:Name="FirewallCount" Style="{StaticResource Subtle}" Margin="0,6,0,0"/>
+                                </StackPanel>
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button Content="Block an app…" Style="{StaticResource PrimaryButton}" Click="BlockNewApp_Click"/>
+                                    <Button Content="Unblock selected" Click="UnblockApp_Click"/>
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+                        <Border Grid.Row="1" Style="{StaticResource Card}" Padding="4">
+                            <Grid>
+                                <DataGrid x:Name="FirewallGrid" MouseDoubleClick="FirewallGrid_MouseDoubleClick">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="App" Binding="{Binding AppName}" Width="150"/>
+                                        <DataGridTextColumn Header="Blocks" Binding="{Binding DirectionText}" Width="100"/>
+                                        <DataGridTextColumn Header="Protocol" Binding="{Binding ProtocolText}" Width="75"/>
+                                        <DataGridTextColumn Header="Ports" Binding="{Binding PortsText}" Width="90"/>
+                                        <DataGridTextColumn Header="Address" Binding="{Binding RemoteText}" Width="140"/>
+                                        <DataGridTextColumn Header="Created" Binding="{Binding CreatedText}" Width="130"/>
+                                        <DataGridTextColumn Header="Expires" Binding="{Binding ExpiresText}" Width="130"/>
+                                        <DataGridTextColumn Header="Reason" Binding="{Binding Reason}" Width="*"/>
+                                        <DataGridTextColumn Header="Program" Binding="{Binding ProgramPath}" Width="250"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <TextBlock x:Name="FirewallEmpty" Text="No apps are blocked. Right-click a connection in Live Traffic, or click 'Block an app…'."
+                                           Style="{StaticResource Subtle}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Grid>
+                        </Border>
+                        <Border Grid.Row="2" Style="{StaticResource Card}" Margin="0,12,0,0">
+                            <DockPanel>
+                                <DockPanel DockPanel.Dock="Top" LastChildFill="False" Margin="0,0,0,8">
+                                    <StackPanel MaxWidth="760">
+                                        <TextBlock Text="Blocked IP addresses" Style="{StaticResource H2}"/>
+                                        <TextBlock Style="{StaticResource Subtle}" Text="All traffic to and from these addresses is blocked for every app (Windows Firewall rules named “ThreatX Block …”). Automatic blocks come from the blocking rules in Settings → Automatic response."/>
+                                        <TextBlock x:Name="IpBlockCount" Style="{StaticResource Subtle}" Margin="0,6,0,0"/>
+                                    </StackPanel>
+                                    <Button DockPanel.Dock="Right" Content="Unblock selected IPs" Click="UnblockIps_Click" VerticalAlignment="Center"/>
+                                </DockPanel>
+                                <Grid>
+                                    <DataGrid x:Name="IpGrid">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="IP address" Binding="{Binding Ip}" Width="150"/>
+                                            <DataGridTextColumn Header="Country" Binding="{Binding CountryCode}" Width="70"/>
+                                            <DataGridTextColumn Header="Blocked by" Binding="{Binding SourceText}" Width="95"/>
+                                            <DataGridTextColumn Header="Created" Binding="{Binding CreatedText}" Width="140"/>
+                                            <DataGridTextColumn Header="Expires" Binding="{Binding ExpiresText}" Width="130"/>
+                                            <DataGridTextColumn Header="Reason" Binding="{Binding Reason}" Width="*"/>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                    <TextBlock x:Name="IpEmpty" Text="No IP addresses are blocked." Style="{StaticResource Subtle}"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Grid>
+                            </DockPanel>
+                        </Border>
+                    </Grid>
+                </TabItem>
+
+                <!-- ===== Settings ===== -->
+                <TabItem x:Name="SettingsTab" Header="Settings">
+                    <ScrollViewer x:Name="SettingsRoot" VerticalScrollBarVisibility="Auto">
+                        <StackPanel MaxWidth="1100" HorizontalAlignment="Left">
+
+                            <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                                <DockPanel LastChildFill="False">
+                                    <StackPanel>
+                                        <TextBlock Text="Settings" Style="{StaticResource H1}"/>
+                                        <TextBlock Text="Changes take effect when you click Save. API keys are encrypted with Windows DPAPI." Style="{StaticResource Subtle}"/>
+                                    </StackPanel>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock x:Name="SaveStatus" VerticalAlignment="Center" Margin="0,0,12,8" Foreground="{StaticResource OkBrush}"/>
+                                        <Button x:Name="RevertBtn" Content="Discard changes" Click="Revert_Click"/>
+                                        <Button x:Name="SaveBtn" Content="Save settings" Style="{StaticResource PrimaryButton}" Click="Save_Click"/>
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+
+                            <!-- API keys -->
+                            <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                                <StackPanel>
+                                    <TextBlock Text="Threat-intelligence API keys (all free)" Style="{StaticResource H2}"/>
+                                    <TextBlock Style="{StaticResource Subtle}" Text="ThreatX works without keys (Feodo, Spamhaus, OpenPhish, DB-IP locations), but each key adds a lot more coverage. See the setup guide for where to get them."/>
+                                    <Grid Margin="0,6,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="16"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel>
+                                            <TextBlock Text="AbuseIPDB API key (IP reputation + blacklist)" Style="{StaticResource Label}"/>
+                                            <TextBox Text="{Binding K.AbuseIpDbKey, UpdateSourceTrigger=PropertyChanged}" FontFamily="{StaticResource MonoFont}"/>
+                                            <TextBlock Text="abuse.ch Auth-Key (ThreatFox, URLhaus, MalwareBazaar)" Style="{StaticResource Label}"/>
+                                            <TextBox Text="{Binding K.AbuseChKey, UpdateSourceTrigger=PropertyChanged}" FontFamily="{StaticResource MonoFont}"/>
+                                            <TextBlock Text="VirusTotal API key (file checks, personal use)" Style="{StaticResource Label}"/>
+                                            <TextBox Text="{Binding K.VirusTotalKey, UpdateSourceTrigger=PropertyChanged}" FontFamily="{StaticResource MonoFont}"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Text="MaxMind account ID (optional — more accurate locations)" Style="{StaticResource Label}"/>
+                                            <TextBox Text="{Binding K.MaxMindAccountId, UpdateSourceTrigger=PropertyChanged}" FontFamily="{StaticResource MonoFont}"/>
+                                            <TextBlock Text="MaxMind license key (optional)" Style="{StaticResource Label}"/>
+                                            <TextBox Text="{Binding K.MaxMindLicenseKey, UpdateSourceTrigger=PropertyChanged}" FontFamily="{StaticResource MonoFont}"/>
+                                            <TextBlock Text="Without MaxMind, ThreatX uses DB-IP Lite. IP Geolocation by DB-IP (db-ip.com), CC BY 4.0." Style="{StaticResource Subtle}" Margin="0,10,0,0"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Modules -->
+                            <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                                <StackPanel>
+                                    <TextBlock Text="Detection modules" Style="{StaticResource H2}"/>
+                                    <WrapPanel>
+                                        <CheckBox Content="Microsoft Defender detections" IsChecked="{Binding S.EnableDefender}"/>
+                                        <CheckBox Content="Windows sign-ins &amp; account changes" IsChecked="{Binding S.EnableSecurityLog}"/>
+                                        <CheckBox Content="All TCP connections vs. threat intel" IsChecked="{Binding S.EnableConnections}"/>
+                                        <CheckBox Content="Firewall log (port scans, floods)" IsChecked="{Binding S.EnableFirewallLog}"/>
+                                        <CheckBox Content="DNS lookups vs. malicious domains" IsChecked="{Binding S.EnableDns}"/>
+                                        <CheckBox Content="DNS hijacking checks" IsChecked="{Binding S.EnableDnsHijackCheck}"/>
+                                        <CheckBox Content="Man-in-the-middle checks" IsChecked="{Binding S.EnableMitm}"/>
+                                        <CheckBox Content="Packet capture (needs Npcap)" IsChecked="{Binding S.EnablePacketCapture}"/>
+                                        <CheckBox Content="Scan new downloads" IsChecked="{Binding S.EnableFileScan}"/>
+                                        <CheckBox Content="Browser extension bridge" IsChecked="{Binding S.EnableBrowserBridge}"/>
+                                        <CheckBox Content="Connect to NAS hub" IsChecked="{Binding S.EnableHub}"/>
+                                        <CheckBox Content="Host intrusion detection (Windows logs)" IsChecked="{Binding S.EnableHostIntrusion}"/>
+                                        <CheckBox Content="Sysmon intrusion rules" IsChecked="{Binding S.EnableSysmon}"/>
+                                        <CheckBox Content="Attack signatures in network traffic" IsChecked="{Binding S.EnablePayloadInspection}"/>
+                                        <CheckBox Content="Suricata network IDS alerts" IsChecked="{Binding S.EnableSuricata}"/>
+                                        <CheckBox Content="Anomaly detection (learns normal behaviour)" IsChecked="{Binding S.EnableAnomaly}"/>
+                                    </WrapPanel>
+                                    <TextBlock Text="Module status" Style="{StaticResource Label}"/>
+                                    <ItemsControl x:Name="DetectorList">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid Margin="0,3">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="170"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="2*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
+                                                    <TextBlock Grid.Column="1" Text="{Binding Status}" Foreground="{StaticResource Accent2Brush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Status}"/>
+                                                    <TextBlock Grid.Column="2" Text="{Binding Description}" Style="{StaticResource Subtle}"/>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <WrapPanel Margin="0,12,0,0">
+                                        <Button Content="Repair Windows logging" Click="RepairLogging_Click" ToolTip="Re-enables DNS logging, firewall drop logging and logon auditing"/>
+                                        <Button Content="Scan a file…" Click="ScanFile_Click"/>
+                                        <Button Content="Open data folder" Click="OpenData_Click"/>
+                                        <Button Content="Open diagnostics log" Click="OpenDiag_Click"/>
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Intrusion detection -->
+                            <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                                <StackPanel>
+                                    <TextBlock Text="Intrusion detection" Style="{StaticResource H2}"/>
+                                    <TextBlock Style="{StaticResource Subtle}" Text="Built in: process, persistence, credential-theft and Defender-tampering rules from Windows logs; attack signatures in unencrypted traffic (needs Npcap); anomaly baseline. Optional add-ons make it much stronger: Sysmon (host) and Suricata with the Emerging Threats rules (network)."/>
+                                    <Grid Margin="0,8,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="16"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel>
+                                            <TextBlock Text="Sysmon (Microsoft Sysinternals)" FontWeight="SemiBold" Margin="0,4,0,0"/>
+                                            <TextBlock x:Name="SysmonStatus" Style="{StaticResource Subtle}" Margin="0,2,0,8"/>
+                                            <Button Content="Install / update Sysmon with ThreatX config…" Click="InstallSysmon_Click" HorizontalAlignment="Left"/>
+                                            <TextBlock Text="Anomaly detection: learning period (days)" Style="{StaticResource Label}"/>
+                                            <TextBox Text="{Binding S.AnomalyLearningDays}" Width="80" HorizontalAlignment="Left"/>
+                                            <TextBlock Text="Programs to ignore for anomaly alerts (one per line, e.g. steam.exe)" Style="{StaticResource Label}"/>
+                                            <TextBox Text="{Binding S.AnomalyIgnoreProcessesText}" AcceptsReturn="True" Height="60" FontFamily="{StaticResource MonoFont}"/>
+                                            <TextBlock x:Name="AnomalyStatus" Style="{StaticResource Subtle}" Margin="0,6,0,6"/>
+                                            <Button Content="Reset learned baseline" Click="ResetBaseline_Click" HorizontalAlignment="Left"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Text="Suricata network IDS" FontWeight="SemiBold" Margin="0,4,0,0"/>
+                                            <TextBlock x:Name="SuricataStatus" Style="{StaticResource Subtle}" Margin="0,2,0,0"/>
+                                            <TextBlock Text="Suricata folder" Style="{StaticResource Label}"/>
+                                            <TextBox Text="{Binding S.SuricataDir}"/>
+                                            <TextBlock Text="Suricata alert log (eve.json)" Style="{StaticResource Label}"/>
+                                            <TextBox Text="{Binding S.SuricataEvePath}"/>
+                                            <CheckBox Content="Update Emerging Threats rules automatically every week" IsChecked="{Binding S.AutoUpdateSuricataRules}" Margin="0,10,0,6"/>
+                                            <Button Content="Update Suricata rules now" Click="UpdateSuricata_Click" HorizontalAlignment="Left"/>
+                                            <TextBlock x:Name="SuricataRulesStatus" Style="{StaticResource Subtle}"/>
+                                        </StackPanel>
+                                    </Grid>
+                                    <TextBlock Text="Alert noise" FontWeight="SemiBold" Margin="0,14,0,2"/>
+                                    <CheckBox Content="Don't alert about scheduled tasks and services created by Windows itself or by Microsoft Store apps" IsChecked="{Binding S.IgnoreTrustedPersistence}"/>
+                                    <TextBlock Text="Never alert about these new tasks, services or firewall rules (one per line — a program path, task or rule name, or part of one). Tip: use 'Don't alert about this again' on a threat." Style="{StaticResource Label}" TextWrapping="Wrap"/>
+                                    <TextBox Text="{Binding S.IgnoredPersistenceText}" AcceptsReturn="True" Height="70" FontFamily="{StaticResource MonoFont}"/>
+                                    <TextBlock Style="{StaticResource Subtle}" Text="Anything that looks malicious (runs from a temp folder, a script, or a download) is always reported, whatever is on this list."/>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Notifications -->
+                            <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                                <StackPanel>
+                                    <TextBlock Text="Notifications" Style="{StaticResource H2}"/>
+                                    <WrapPanel>
+                                        <CheckBox Content="Show a Windows notification for each threat" IsChecked="{Binding S.NotificationsEnabled}"/>
+                                    </WrapPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <TextBlock Text="Only notify for severity" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                        <ComboBox ItemsSource="{Binding Severities}" SelectedItem="{Binding S.MinNotifySeverity}" Width="140"/>
+                                        <TextBlock Text="and above.   Don't repeat the same threat for" VerticalAlignment="Center" Margin="10,0"/>
+                                        <TextBox Text="{Binding S.NotifyCooldownMinutes}" Width="60"/>
+                                        <TextBlock Text="minutes" VerticalAlignment="Center" Margin="8,0"/>
+                                    </StackPanel>
+                                    <TextBlock Text="Notify me about these threat types" Style="{StaticResource Label}" Margin="0,16,0,4"/>
+                                    <ItemsControl x:Name="CategoryToggles" ItemsSource="{Binding Categories}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate><UniformGrid Columns="3"/></ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Rectangle Width="4" Height="16" RadiusX="2" RadiusY="2" Fill="{Binding Color}" Margin="0,0,8,0"/>
+                                                    <CheckBox Content="{Binding Name}" IsChecked="{Binding Notify}"/>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <TextBlock Text="Notify me about threats from these locations (countries seen so far)" Style="{StaticResource Label}" Margin="0,16,0,4"/>
+                                    <ItemsControl x:Name="CountryToggles" ItemsSource="{Binding Countries}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate><UniformGrid Columns="3"/></ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <CheckBox Content="{Binding Label}" IsChecked="{Binding Notify}"/>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <TextBlock Text="Also mute these country codes (comma-separated, e.g. US, DE — use LAN for your local network)" Style="{StaticResource Label}"/>
+                                    <TextBox Text="{Binding ExtraMutedCountries}" Width="420" HorizontalAlignment="Left"/>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Response -->
+                            <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                                <StackPanel>
+                                    <TextBlock Text="Automatic response" Style="{StaticResource H2}"/>
+                                    <CheckBox Content="Automatically block high-severity malicious IPs in Windows Firewall" IsChecked="{Binding S.AutoBlock}"/>
+                                    <CheckBox Content="Automatically cut an app off the internet when it contacts a botnet server or floods the network" IsChecked="{Binding S.AutoBlockApps}"/>
+
+                                    <TextBlock Text="Blocking rules" FontWeight="SemiBold" Margin="0,14,0,2"/>
+                                    <TextBlock Style="{StaticResource Subtle}" Text="When ThreatX sees one of these, it blocks the attacker's IP address in Windows Firewall (for every app). Your own network is never blocked, and nor are successful sign-ins, so you can't lock yourself out. Events from the NAS hub aren't blocked here — use DSM's Auto Block (Control Panel → Security → Protection) to protect the NAS itself."/>
+                                    <Grid Margin="0,6,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel>
+                                            <CheckBox Content="Port scans" IsChecked="{Binding S.BlockPortScans}" ToolTip="Someone probing many ports on this PC to see what's open"/>
+                                            <CheckBox Content="Brute-force sign-in attempts" IsChecked="{Binding S.BlockBruteForce}" ToolTip="Repeated failed Windows sign-ins from the internet"/>
+                                            <CheckBox Content="Remote-access probes (RDP, SMB, SSH, VNC…)" IsChecked="{Binding S.BlockRemoteAccessProbes}" ToolTip="Connection attempts from the internet to remote-control or file-sharing ports"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1">
+                                            <CheckBox Content="IPs on threat-intelligence blocklists" IsChecked="{Binding S.BlockKnownMalicious}" ToolTip="Connections to or from IPs listed by abuse.ch, Spamhaus, AbuseIPDB or your custom list"/>
+                                            <CheckBox Content="Intrusion attempts and floods" IsChecked="{Binding S.BlockIntrusionAttempts}" ToolTip="Attack signatures in traffic (needs Npcap or Suricata) and DDoS floods"/>
+                                        </StackPanel>
+                                    </Grid>
+                                    <TextBlock Text="Block IPs from these countries (2-letter codes, comma-separated, e.g. CN, RU, KP)" Style="{StaticResource Label}"/>
+                                    <TextBox Text="{Binding S.BlockCountriesText}" Width="420" HorizontalAlignment="Left"/>
+                                    <TextBlock Style="{StaticResource Subtle}" Text="Each address from these countries is blocked as soon as it connects in to this PC or shows up in a threat."/>
+                                    <CheckBox Content="Also block connections this PC makes to those countries (can break websites, games and updates hosted there)" IsChecked="{Binding S.BlockCountriesOutbound}"/>
+                                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                        <TextBlock Text="Keep automatic IP blocks for" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                        <TextBox Text="{Binding S.BlockRuleHours}" Width="60"/>
+                                        <TextBlock Text="hours  (0 = permanent)" VerticalAlignment="Center" Margin="8,0"/>
+                                    </StackPanel>
+                                    <TextBlock Style="{StaticResource Subtle}" Margin="0,10,0,0" Text="Blocked IPs are listed, with the reason and expiry, on the Firewall Rules tab."/>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Monitoring -->
+                            <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                                <StackPanel>
+                                    <TextBlock Text="Monitoring" Style="{StaticResource H2}"/>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="16"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel>
+                                            <TextBlock Text="Folders to scan for new files (one per line)" Style="{StaticResource Label}"/>
+                                            <TextBox Text="{Binding S.WatchedFoldersText}" AcceptsReturn="True" Height="70" TextWrapping="NoWrap"/>
+                                            <TextBlock Text="Your custom blocklist: IPs or ranges (one per line, e.g. 203.0.113.0/24)" Style="{StaticResource Label}"/>
+                                            <TextBox Text="{Binding S.CustomBlockIpsText}" AcceptsReturn="True" Height="70" FontFamily="{StaticResource MonoFont}"/>
+                                            <TextBlock Text="Your custom blocklist: domains (one per line)" Style="{StaticResource Label}"/>
+                                            <TextBox Text="{Binding S.CustomBlockDomainsText}" AcceptsReturn="True" Height="70" FontFamily="{StaticResource MonoFont}"/>
+                                            <TextBlock Text="Never flag these domains (safelist, one per line)" Style="{StaticResource Label}"/>
+                                            <TextBox Text="{Binding S.DomainSafelistText}" AcceptsReturn="True" Height="70" FontFamily="{StaticResource MonoFont}"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Text="Sites to test for HTTPS interception (one per line)" Style="{StaticResource Label}"/>
+                                            <TextBox Text="{Binding S.CertWatchHostsText}" AcceptsReturn="True" Height="70" FontFamily="{StaticResource MonoFont}"/>
+                                            <TextBlock Text="ClamAV clamscan.exe path (optional)" Style="{StaticResource Label}"/>
+                                            <TextBox Text="{Binding S.ClamScanPath}"/>
+                                            <TextBlock Text="Windows Firewall log file" Style="{StaticResource Label}"/>
+                                            <TextBox Text="{Binding S.FirewallLogPath}"/>
+                                            <UniformGrid Columns="2" Margin="0,4,0,0">
+                                                <StackPanel Margin="0,0,8,0">
+                                                    <TextBlock Text="Port-scan threshold (ports / 60 s)" Style="{StaticResource Label}"/>
+                                                    <TextBox Text="{Binding S.PortScanThreshold}"/>
+                                                </StackPanel>
+                                                <StackPanel>
+                                                    <TextBlock Text="Flood threshold (drops / 10 s)" Style="{StaticResource Label}"/>
+                                                    <TextBox Text="{Binding S.InboundFloodThreshold}"/>
+                                                </StackPanel>
+                                                <StackPanel Margin="0,0,8,0">
+                                                    <TextBlock Text="SYN flood threshold (packets / s)" Style="{StaticResource Label}"/>
+                                                    <TextBox Text="{Binding S.SynFloodThreshold}"/>
+                                                </StackPanel>
+                                                <StackPanel>
+                                                    <TextBlock Text="Outbound flood (half-open per app)" Style="{StaticResource Label}"/>
+                                                    <TextBox Text="{Binding S.OutboundFloodThreshold}"/>
+                                                </StackPanel>
+                                            </UniformGrid>
+                                        </StackPanel>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Backup -->
+                            <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                                <StackPanel>
+                                    <TextBlock Text="Daily backup of the threat log" Style="{StaticResource H2}"/>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="2*"/>
+                                            <ColumnDefinition Width="16"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="16"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel>
+                                            <TextBlock Text="Also copy backups to (e.g. \\DS224\ThreatX)" Style="{StaticResource Label}"/>
+                                            <DockPanel>
+                                                <Button DockPanel.Dock="Right" Content="Browse…" Click="BrowseBackup_Click" Margin="8,0,0,0"/>
+                                                <TextBox Text="{Binding S.BackupFolder}"/>
+                                            </DockPanel>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Text="Backup time (24 h, HH:mm)" Style="{StaticResource Label}"/>
+                                            <TextBox Text="{Binding S.BackupTime}"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="4">
+                                            <TextBlock Text="Keep backups for (days)" Style="{StaticResource Label}"/>
+                                            <TextBox Text="{Binding S.BackupRetentionDays}"/>
+                                        </StackPanel>
+                                    </Grid>
+                                    <CheckBox Content="Also upload each backup to the NAS hub" IsChecked="{Binding S.BackupToHub}" Margin="0,10,0,0"/>
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <Button Content="Back up now" Click="BackupNow_Click"/>
+                                        <Button Content="Open backups folder" Click="OpenBackups_Click"/>
+                                        <TextBlock x:Name="BackupStatus" Style="{StaticResource Subtle}" VerticalAlignment="Center" Margin="4,0,0,8"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Hub -->
+                            <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                                <StackPanel>
+                                    <TextBlock Text="ThreatX hub on your NAS" Style="{StaticResource H2}"/>
+                                    <TextBlock Style="{StaticResource Subtle}" Text="The hub collects failed NAS logins and router logs and keeps a central copy of every PC's threats. Tick “Connect to NAS hub” under Detection modules too."/>
+                                    <Grid Margin="0,4,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="16"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel>
+                                            <TextBlock Text="Hub address (e.g. http://192.168.1.50:8787)" Style="{StaticResource Label}"/>
+                                            <TextBox Text="{Binding S.HubUrl}"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Text="Hub token (HUB_TOKEN from the hub's .env file)" Style="{StaticResource Label}"/>
+                                            <TextBox Text="{Binding K.HubToken}" FontFamily="{StaticResource MonoFont}"/>
+                                        </StackPanel>
+                                    </Grid>
+                                    <CheckBox Content="Send this PC's threats to the hub" IsChecked="{Binding S.HubPushLocalEvents}" Margin="0,10,0,0"/>
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <Button Content="Test connection" Click="TestHub_Click"/>
+                                        <Button Content="Open hub dashboard ↗" Click="OpenHub_Click"/>
+                                        <TextBlock x:Name="HubTestResult" Style="{StaticResource Subtle}" VerticalAlignment="Center" Margin="4,0,0,8"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Feeds -->
+                            <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                                <StackPanel>
+                                    <DockPanel LastChildFill="False">
+                                        <TextBlock Text="Threat feeds" Style="{StaticResource H2}"/>
+                                        <Button DockPanel.Dock="Right" Content="Update all feeds now" Click="UpdateFeeds_Click"/>
+                                    </DockPanel>
+                                    <ItemsControl x:Name="FeedList">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid Margin="0,4">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="170"/>
+                                                        <ColumnDefinition Width="2*"/>
+                                                        <ColumnDefinition Width="90"/>
+                                                        <ColumnDefinition Width="150"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
+                                                    <TextBlock Grid.Column="1" Text="{Binding Description}" Style="{StaticResource Subtle}" Margin="0,0,8,0"/>
+                                                    <TextBlock Grid.Column="2" Text="{Binding Indicators, StringFormat={}{0:N0}}" HorizontalAlignment="Right" Margin="0,0,12,0"/>
+                                                    <TextBlock Grid.Column="3" Text="{Binding LastUpdatedText}" Style="{StaticResource Subtle}"/>
+                                                    <TextBlock Grid.Column="4" Text="{Binding Status}" Foreground="{StaticResource Accent2Brush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Status}"/>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- General -->
+                            <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                                <StackPanel>
+                                    <TextBlock Text="General" Style="{StaticResource H2}"/>
+                                    <CheckBox Content="Start ThreatX when I sign in to Windows (runs in the notification area)" IsChecked="{Binding S.StartWithWindows}"/>
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <TextBlock Text="Keep threat history for" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                        <TextBox Text="{Binding S.LogRetentionDays}" Width="70"/>
+                                        <TextBlock Text="days (older days stay in backups)" VerticalAlignment="Center" Margin="10,0"/>
+                                    </StackPanel>
+                                    <TextBlock Text="ThreatX 1.1 · Data: C:\ProgramData\ThreatX · Location data by DB-IP / MaxMind GeoLite2 · Threat data by abuse.ch, Spamhaus, AbuseIPDB, OpenPhish, VirusTotal."
+                                               Style="{StaticResource Subtle}" Margin="0,14,0,0"/>
+                                </StackPanel>
+                            </Border>
+
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+            </TabControl>
+        </Grid>
+    </Border>
+</Window>

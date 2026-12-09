@@ -2,7 +2,8 @@
 
 A Windows threat monitor. ThreatX watches your network connections, Windows security logs and public
 threat-intelligence feeds, and shows anything suspicious in a timeline, with a tray icon, notifications,
-per-app firewall blocking and daily log backups. An optional hub for a Synology NAS (Docker) collects
+per-app firewall blocking, automatic blocking rules (port scans, brute force, remote-access probes,
+blocklisted IPs, intrusion attempts, chosen countries) and daily log backups. An optional hub for a Synology NAS (Docker) collects
 failed NAS and router sign-ins and can send phone alerts through Telegram or ntfy.
 
 > ThreatX is a hobby project and a second layer of visibility. It is **not** a replacement for Microsoft
@@ -20,7 +21,7 @@ failed NAS and router sign-ins and can send phone alerts through Telegram or ntf
 To check your download is genuine, compare its SHA-256 hash with the one in the release notes:
 
 ```powershell
-Get-FileHash "$env:USERPROFILE\Downloads\ThreatX-Setup-1.1.1.exe" -Algorithm SHA256
+Get-FileHash "$env:USERPROFILE\Downloads\ThreatX-Setup-1.1.3.exe" -Algorithm SHA256
 ```
 
 **Requirements:** Windows 10 (1809+) or Windows 11, 64-bit. Everything else is optional:
@@ -39,7 +40,8 @@ So you know exactly what it does:
 - Turns on Windows audit policies for sign-ins, process creation and scheduled tasks, and enlarges some event logs.
 - Enables Windows Firewall logging of dropped packets and the DNS Client event log.
 - Creates a scheduled task named **ThreatX** that starts it at sign-in (can be turned off in Settings).
-- Adds firewall rules named **ThreatX Block …** / **ThreatX App Block …** only when you (or auto-block) block something.
+- Adds firewall rules named **ThreatX Block …** / **ThreatX App Block …** only when you, or a blocking rule you switched on,
+  block something. Automatic blocks expire after 24 hours by default; all blocks are listed on the Firewall Rules tab.
 - Stores its data in `C:\ProgramData\ThreatX`. API keys are encrypted with Windows DPAPI.
 
 Uninstalling removes the scheduled task and all ThreatX firewall rules.
