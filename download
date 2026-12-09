@@ -1,0 +1,27 @@
+# Build output
+bin/
+obj/
+publish/
+installer/Output/
+*.exe
+*.msix
+
+# Visual Studio / Rider
+.vs/
+.idea/
+*.user
+*.suo
+
+# Hub runtime data and secrets (never commit these)
+hub/.env
+hub/data/
+hub/docker-compose.local.yml
+__pycache__/
+.pytest_cache/
+*.pyc
+
+# Local ThreatX data, if ever copied here
+secrets.dat
+settings.json
+state.json
+*.mmdb

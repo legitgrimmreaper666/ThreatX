@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ThreatX hub</title>
+<style>
+  :root { --bg:#0A0E17; --panel:#111726; --border:#222B44; --text:#E6E9F2; --sub:#8B93A7; --accent:#7C5CFF; --cyan:#22D3EE; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px "Segoe UI", system-ui, sans-serif; }
+  header { display:flex; align-items:center; gap:12px; padding:14px 24px; background:var(--panel); border-bottom:1px solid var(--border); }
+  header h1 { font-size:17px; margin:0; } header h1 span { color:var(--cyan); }
+  header .status { margin-left:auto; color:var(--sub); font-size:12px; }
+  main { padding:20px 24px; max-width:1400px; margin:0 auto; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; margin-bottom:16px; }
+  .card { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:14px 16px; }
+  .card .k { color:var(--sub); font-size:11px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; }
+  .card .v { font-size:26px; font-weight:600; margin-top:4px; }
+  .row { display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px; margin-bottom:16px; }
+  h2 { font-size:14px; margin:0 0 10px; }
+  .bar { display:grid; grid-template-columns:150px 1fr 50px; gap:8px; align-items:center; margin:5px 0; font-size:13px; }
+  .bar .track { height:8px; background:#161D30; border-radius:4px; overflow:hidden; }
+  .bar .fill { height:100%; background:linear-gradient(90deg,var(--accent),var(--cyan)); }
+  .bar .n { text-align:right; font-weight:600; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th { text-align:left; color:var(--sub); font-weight:600; padding:8px; border-bottom:1px solid var(--border); position:sticky; top:0; background:var(--panel); }
+  td { padding:8px; border-bottom:1px solid #161D30; vertical-align:top; }
+  .sev { display:inline-block; padding:1px 7px; border-radius:5px; font-size:10px; font-weight:700; color:#0A0E17; }
+  .Critical { background:#FF3B5C; } .High { background:#FF7A45; } .Medium { background:#FFC53D; } .Low { background:#4FC3F7; } .Info { background:#8B93A7; }
+  .sub { color:var(--sub); font-size:12px; }
+  button, input { font:inherit; }
+  button { background:linear-gradient(135deg,var(--accent),var(--cyan)); color:#fff; border:0; border-radius:8px; padding:8px 14px; font-weight:600; cursor:pointer; }
+  button.ghost { background:#161D30; border:1px solid var(--border); }
+  input { background:var(--bg); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:8px 10px; width:360px; }
+  #login { max-width:520px; margin:12vh auto; } #app { display:none; }
+  .tablewrap { max-height:60vh; overflow:auto; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Threat<span>X</span> hub</h1>
+  <span class="sub">on your NAS</span>
+  <span class="status" id="status"></span>
+</header>
+
+<div id="login" class="card">
+  <h2>Sign in</h2>
+  <p class="sub">Enter the HUB_TOKEN from the hub's <code>.env</code> file. It is kept only in this browser.</p>
+  <input id="token" type="password" placeholder="Hub token" autofocus>
+  <button onclick="saveToken()">Open dashboard</button>
+  <p id="loginErr" class="sub" style="color:#FF7A45"></p>
+</div>
+
+<main id="app">
+  <div class="cards">
+    <div class="card"><div class="k">Events (7 days)</div><div class="v" id="c-total">–</div></div>
+    <div class="card"><div class="k">NAS sign-in attempts (7 days)</div><div class="v" id="c-nas">–</div></div>
+    <div class="card"><div class="k">Syslog lines received</div><div class="v" id="c-syslog">–</div><div class="sub" id="c-last"></div></div>
+    <div class="card"><div class="k">Stored events (all)</div><div class="v" id="c-all">–</div><div class="sub" id="c-geo"></div><div class="sub" id="c-push"></div></div>
+  </div>
+  <div class="row">
+    <div class="card"><h2>By threat type</h2><div id="b-cat"></div></div>
+    <div class="card"><h2>By source country</h2><div id="b-country"></div></div>
+    <div class="card"><h2>Top source IPs</h2><div id="b-ip"></div></div>
+  </div>
+  <div class="card">
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
+      <h2 style="margin:0">Latest events</h2>
+      <span style="margin-left:auto"></span>
+      <button class="ghost" onclick="findChat()">Find my Telegram chat ID</button>
+      <button class="ghost" onclick="testPush()">Send test phone notification</button>
+      <button class="ghost" onclick="testEvent()">Create test event</button>
+      <button class="ghost" onclick="logout()">Sign out</button>
+    </div>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Time</th><th>Severity</th><th>Event</th><th>Source</th><th>Location</th><th>Device</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </div>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let token = localStorage.getItem("threatx-hub-token") || "";
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, { ...opts, headers: { ...(opts.headers || {}), Authorization: "Bearer " + token } });
+  if (r.status === 401) { logout(); throw new Error("unauthorized"); }
+  return r.json();
+}
+function saveToken() { token = $("token").value.trim(); localStorage.setItem("threatx-hub-token", token); start(); }
+function logout() { localStorage.removeItem("threatx-hub-token"); token = ""; $("app").style.display = "none"; $("login").style.display = "block"; }
+
+function bars(el, obj, label = (k) => k) {
+  const entries = Object.entries(obj || {});
+  const max = Math.max(1, ...entries.map(([, v]) => v));
+  $(el).innerHTML = entries.length ? entries.map(([k, v]) =>
+    `<div class="bar"><span title="${esc(k)}">${esc(label(k))}</span><div class="track"><div class="fill" style="width:${(v / max) * 100}%"></div></div><span class="n">${v}</span></div>`).join("")
+    : '<div class="sub">Nothing yet</div>';
+}
+const catNames = { NasLoginFailure: "NAS login attempt", RouterAlert: "Router alert", BruteForce: "Brute force", PortScan: "Port scan", DDoS: "DDoS / flood",
+  MaliciousIP: "Malicious IP", MaliciousDomain: "Malicious domain", Malware: "Malware", Phishing: "Phishing", BotnetActivity: "Botnet",
+  ManInTheMiddle: "Man-in-the-middle", DnsHijack: "DNS hijack", RogueDhcp: "Rogue DHCP", SuspiciousCertificate: "Certificate", AccountChange: "Account change",
+  LogTampering: "Log tampering", MaliciousWebContent: "Web content", IntrusionAttempt: "Intrusion attempt", SuspiciousProcess: "Suspicious program", Persistence: "Persistence", CredentialTheft: "Credential theft", DefenseEvasion: "Defence evasion", RemoteAccess: "Remote access", Anomaly: "Unusual behaviour" };
+
+async function refresh() {
+  try {
+    const [h, s, ev] = await Promise.all([api("/api/health"), api("/api/stats?days=7"), api("/api/events?since_id=0&limit=200")]);
+    $("c-total").textContent = s.total.toLocaleString();
+    $("c-nas").textContent = (s.byCategory.NasLoginFailure || 0).toLocaleString();
+    $("c-syslog").textContent = h.syslogReceived.toLocaleString();
+    $("c-last").textContent = h.lastSyslogFrom ? `last from ${h.lastSyslogFrom} at ${new Date(h.lastSyslogAt).toLocaleTimeString()}` : "no syslog received since start";
+    $("c-all").textContent = h.events.toLocaleString();
+    $("c-geo").textContent = "Locations: " + h.geo;
+    $("c-push").textContent = "Phone notifications: " + h.notifications;
+    $("status").textContent = `v${h.version} · updated ${new Date().toLocaleTimeString()}`;
+    bars("b-cat", s.byCategory, (k) => catNames[k] || k);
+    bars("b-country", s.byCountry);
+    bars("b-ip", s.topSources);
+    $("rows").innerHTML = ev.events.slice().reverse().map((e) => `
+      <tr>
+        <td class="sub">${esc(new Date(e.timestampUtc).toLocaleString())}</td>
+        <td><span class="sev ${esc(e.severity)}">${esc((e.severity || "").toUpperCase())}</span></td>
+        <td><b>${esc(e.title)}</b><div class="sub">${esc(e.description)}</div></td>
+        <td>${esc(e.sourceIp)}<div class="sub">${esc(e.asnOrg)}</div></td>
+        <td>${esc([e.city, e.country].filter(Boolean).join(", "))}</td>
+        <td class="sub">${esc(e.origin)}</td>
+      </tr>`).join("") || '<tr><td colspan="6" class="sub">No events yet. Send DSM / router logs to this hub (see the setup guide).</td></tr>';
+  } catch (e) { $("status").textContent = "Error: " + e.message; }
+}
+async function findChat() {
+  const r = await fetch("/api/telegram-chat-id", { headers: { Authorization: "Bearer " + token } });
+  const j = await r.json();
+  if (!r.ok) { alert("Couldn't check: " + (j.error || r.status)); return; }
+  if (!j.chats.length) { alert("No chats found yet. Open your bot in Telegram, tap Start (or send it any message), then click this button again."); return; }
+  alert("Your Telegram chat ID:\n\n" + j.chats.map(c => c.id + "   (" + (c.name || c.type) + ")").join("\n") + "\n\nPut this number in TELEGRAM_CHAT_ID.");
+}
+async function testPush() {
+  const r = await fetch("/api/test-notification", { method: "POST", headers: { Authorization: "Bearer " + token } });
+  const j = await r.json();
+  alert(r.ok ? "Delivered. Check your phone.\n\n" + (j.reply || "") : "Not sent: " + (j.error || r.status));
+  refresh();
+}
+async function testEvent() { await api("/api/test", { method: "POST" }); refresh(); }
+async function start() {
+  if (!token) return;
+  try { await api("/api/health"); } catch { $("loginErr").textContent = "That token was not accepted."; return; }
+  $("login").style.display = "none"; $("app").style.display = "block";
+  refresh(); setInterval(refresh, 10000);
+}
+$("token").addEventListener("keydown", (e) => { if (e.key === "Enter") saveToken(); });
+start();
+</script>
+</body>
+</html>

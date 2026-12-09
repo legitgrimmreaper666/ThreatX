@@ -1,0 +1,79 @@
+<!--
+  ThreatX Sysmon configuration (schema 4.90, Sysmon 15+ and the built-in Windows 11 Sysmon).
+  Focused on what ThreatX's intrusion rules use, kept light so the Sysmon log stays small:
+    1  Process creation (all)            -> process / LOLBin / ransomware / credential-dump rules
+    6  Unsigned drivers only             -> rootkits
+    8  Remote thread creation            -> code injection
+   10  Access to lsass.exe only          -> credential theft
+   11  Files in Startup folders / Tasks  -> persistence
+   12-14 Auto-start registry keys        -> persistence
+   19-21 WMI event subscriptions         -> fileless persistence
+   25  Process tampering                 -> process hollowing
+  Install:  Sysmon64.exe -accepteula -i threatx-sysmon.xml      Update:  Sysmon64.exe -c threatx-sysmon.xml
+-->
+<Sysmon schemaversion="4.90">
+  <HashAlgorithms>SHA256</HashAlgorithms>
+  <CheckRevocation>False</CheckRevocation>
+  <EventFiltering>
+
+    <!-- Event 1: log every process start -->
+    <ProcessCreate onmatch="exclude" />
+
+    <!-- Turned off to keep the log small (ThreatX gets network data elsewhere) -->
+    <FileCreateTime onmatch="include" />
+    <NetworkConnect onmatch="include" />
+    <ProcessTerminate onmatch="include" />
+    <ImageLoad onmatch="include" />
+    <RawAccessRead onmatch="include" />
+    <FileCreateStreamHash onmatch="include" />
+    <PipeEvent onmatch="include" />
+    <DnsQuery onmatch="include" />
+    <FileDelete onmatch="include" />
+    <ClipboardChange onmatch="include" />
+    <FileDeleteDetected onmatch="include" />
+
+    <!-- Event 6: only drivers that are NOT signed -->
+    <DriverLoad onmatch="exclude">
+      <Signed condition="is">true</Signed>
+    </DriverLoad>
+
+    <!-- Event 8: remote threads, minus normal Windows components -->
+    <CreateRemoteThread onmatch="exclude">
+      <SourceImage condition="is">C:\Windows\System32\csrss.exe</SourceImage>
+      <SourceImage condition="is">C:\Windows\System32\wininit.exe</SourceImage>
+      <SourceImage condition="is">C:\Windows\System32\winlogon.exe</SourceImage>
+      <SourceImage condition="is">C:\Windows\System32\services.exe</SourceImage>
+      <SourceImage condition="is">C:\Windows\System32\wbem\WmiPrvSE.exe</SourceImage>
+      <SourceImage condition="is">C:\Windows\System32\svchost.exe</SourceImage>
+      <SourceImage condition="begin with">C:\ProgramData\Microsoft\Windows Defender\</SourceImage>
+    </CreateRemoteThread>
+
+    <!-- Event 10: who opens LSASS (where Windows keeps credentials) -->
+    <ProcessAccess onmatch="include">
+      <TargetImage condition="end with">\lsass.exe</TargetImage>
+    </ProcessAccess>
+
+    <!-- Event 11: files dropped into auto-start locations -->
+    <FileCreate onmatch="include">
+      <TargetFilename condition="contains">\Start Menu\Programs\Startup\</TargetFilename>
+      <TargetFilename condition="begin with">C:\Windows\System32\Tasks\</TargetFilename>
+    </FileCreate>
+
+    <!-- Events 12-14: auto-start registry locations -->
+    <RegistryEvent onmatch="include">
+      <TargetObject condition="contains">\CurrentVersion\Run</TargetObject>
+      <TargetObject condition="contains">\Policies\Explorer\Run</TargetObject>
+      <TargetObject condition="end with">\Winlogon\Shell</TargetObject>
+      <TargetObject condition="end with">\Winlogon\Userinit</TargetObject>
+      <TargetObject condition="contains">\Image File Execution Options\</TargetObject>
+      <TargetObject condition="end with">\ImagePath</TargetObject>
+    </RegistryEvent>
+
+    <!-- Events 19-21: all WMI subscriptions -->
+    <WmiEvent onmatch="exclude" />
+
+    <!-- Event 25: process hollowing / herpaderping -->
+    <ProcessTampering onmatch="exclude" />
+
+  </EventFiltering>
+</Sysmon>
