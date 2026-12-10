@@ -44,6 +44,32 @@ public sealed class AppSettings
     public bool AutoBlockApps { get; set; } = false;
     public List<string> BlockedIps { get; set; } = new();
 
+    // ---- Blocking rules (v1.1.2): block the source IP automatically when ThreatX sees this behaviour ----
+    public bool BlockPortScans { get; set; } = false;
+    public bool BlockBruteForce { get; set; } = false;
+    public bool BlockRemoteAccessProbes { get; set; } = false;
+    public bool BlockKnownMalicious { get; set; } = false;
+    public bool BlockIntrusionAttempts { get; set; } = false;
+    /// <summary>ISO country codes: IPs from these countries are blocked as soon as ThreatX sees them in a threat or an incoming connection.</summary>
+    public List<string> BlockCountries { get; set; } = new();
+    /// <summary>Also block connections this PC makes to the countries above (can break sites/games hosted there).</summary>
+    public bool BlockCountriesOutbound { get; set; } = false;
+    /// <summary>How long automatic IP blocks last. 0 = permanent.</summary>
+    public int BlockRuleHours { get; set; } = 24;
+    [JsonIgnore] public string BlockCountriesText
+    {
+        get => string.Join(", ", BlockCountries);
+        set => BlockCountries = (value ?? "").Split(new[] { ',', ';', ' ', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries)
+            .Select(s => s.Trim().ToUpperInvariant()).Where(s => s.Length == 2 && s.All(char.IsAsciiLetter)).Distinct().ToList();
+    }
+
+    // ---- Alert noise (v1.1.2) ----
+    /// <summary>Don't alert about scheduled tasks/services created by Windows itself or by Microsoft Store apps.</summary>
+    public bool IgnoreTrustedPersistence { get; set; } = true;
+    /// <summary>Task names, program paths or service names (or parts of them) never to alert about as persistence.</summary>
+    public List<string> IgnoredPersistence { get; set; } = new();
+    [JsonIgnore] public string IgnoredPersistenceText { get => Join(IgnoredPersistence); set => IgnoredPersistence = Split(value); }
+
     // ---- Monitoring ----
     public List<string> WatchedFolders { get; set; } = new()
     {

@@ -81,6 +81,7 @@ public static class SystemSetup
     {
         SetAutostart(false);
         var s = SettingsStore.LoadSettings();
+        try { new IpBlockList(() => s).RemoveAll(); } catch (Exception ex) { AppLog.Error("Removing IP blocks", ex); }
         foreach (var ip in s.BlockedIps) FirewallBlocker.Unblock(ip);
         try { new AppFirewall().RemoveAll(); } catch (Exception ex) { AppLog.Error("Removing app blocks", ex); }
     }

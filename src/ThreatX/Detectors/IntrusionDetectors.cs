@@ -289,6 +289,8 @@ public sealed class HostIntrusionDetector : DetectorBase
             var fl = full.ToLowerInvariant();
             var bad = fl.Contains(@"\temp\") || fl.Contains(@"\appdata\") || fl.Contains(@"\users\public\") || fl.Contains("powershell")
                       || fl.Contains("mshta") || fl.Contains("rundll32") || fl.Contains("wscript") || fl.Contains("http");
+            if (!bad && Settings.IgnoreTrustedPersistence && PersistenceFilter.IsTrustedTask(task, full)) return;
+            if (!bad && PersistenceFilter.IsIgnored(Settings.IgnoredPersistence, task, full)) return;
             Emit(new ThreatEvent
             {
                 Category = ThreatCategory.Persistence, Severity = bad ? Severity.High : Severity.Low,
@@ -344,6 +346,8 @@ public sealed class HostIntrusionDetector : DetectorBase
         var pl = path.ToLowerInvariant();
         var bad = pl.Contains(@"\temp\") || pl.Contains(@"\appdata\") || pl.Contains(@"\users\public\") || pl.Contains(@"\downloads\")
                   || pl.Contains("powershell") || pl.Contains("cmd.exe /c") || pl.Contains("%comspec%") || pl.Contains("mshta") || pl.Contains("rundll32");
+        if (!bad && Settings.IgnoreTrustedPersistence && PersistenceFilter.IsTrustedServicePath(path)) return;
+        if (!bad && PersistenceFilter.IsIgnored(Settings.IgnoredPersistence, name, path)) return;
         Emit(new ThreatEvent
         {
             Category = ThreatCategory.Persistence, Severity = bad ? Severity.High : Severity.Low,
@@ -409,6 +413,8 @@ public sealed class HostIntrusionDetector : DetectorBase
         if (rule.StartsWith("ThreatX", StringComparison.OrdinalIgnoreCase)) return;
         if (G("Direction") is not ("1" or "Inbound")) return;
         var app = G("ApplicationPath") ?? "any program";
+        if (Settings.IgnoreTrustedPersistence && PersistenceFilter.IsStoreAppProgram(G("ApplicationPath"))) return;
+        if (PersistenceFilter.IsIgnored(Settings.IgnoredPersistence, rule, G("ApplicationPath"))) return;
         Emit(new ThreatEvent
         {
             Category = ThreatCategory.DefenseEvasion, Severity = Severity.Low,

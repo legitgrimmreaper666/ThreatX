@@ -1,0 +1,22 @@
+# ThreatX hub for Synology Container Manager (Project → Create → use this file).
+services:
+  threatx-hub:
+    build: .
+    image: threatx-hub:1.0
+    container_name: threatx-hub
+    restart: unless-stopped
+    env_file:
+      - .env
+    # Settings (hub token, phone alerts, etc.) go in the .env file next to this one.
+    ports:
+      - "8787:8787/tcp"   # web dashboard + API for the ThreatX app
+      - "5514:5514/udp"   # syslog from DSM and your router
+      - "5514:5514/tcp"   # syslog over TCP (optional)
+      # If your router can only send syslog to port 514, add:  - "514:5514/udp"
+    volumes:
+      - ./data:/data
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

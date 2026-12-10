@@ -322,3 +322,69 @@ public static class PayloadSignatures
         catch { return s; }
     }
 }
+
+/// <summary>
+/// Separates harmless persistence (Windows' own scheduled tasks, Microsoft Store apps) from things worth an alert,
+/// and applies the user's "don't alert about this" list. Only ever used for low-severity alerts — anything that
+/// looks malicious (temp folders, scripts, downloads) is always reported.
+/// </summary>
+public static class PersistenceFilter
+{
+    private const string StoreAppsDir = @"\program files\windowsapps\";
+
+    /// <summary>The program part of a command line: the quoted path, or everything up to and including ".exe".</summary>
+    public static string ExtractExe(string? command)
+    {
+        var c = (command ?? "").Trim();
+        if (c.Length == 0) return "";
+        if (c[0] == '"')
+        {
+            var end = c.IndexOf('"', 1);
+            return end > 1 ? c[1..end] : c.Trim('"');
+        }
+        var exe = c.IndexOf(".exe", StringComparison.OrdinalIgnoreCase);
+        if (exe > 0) return c[..(exe + 4)];
+        var space = c.IndexOf(' ');
+        return space > 0 ? c[..space] : c;
+    }
+
+    /// <summary>True if the program lives in the protected Microsoft Store apps folder (only Windows can write there).</summary>
+    public static bool IsStoreAppProgram(string? command)
+    {
+        var exe = ExtractExe(command).Replace('/', '\\');
+        var i = exe.IndexOf(StoreAppsDir, StringComparison.OrdinalIgnoreCase);
+        return i is >= 0 and <= 3 && !exe.Contains("..", StringComparison.Ordinal); // "C:\Program Files\WindowsApps\..."
+    }
+
+    /// <summary>Windows' own task folders, and tasks that run a Microsoft Store app.</summary>
+    public static bool IsTrustedTask(string? taskName, string? runs)
+    {
+        var t = (taskName ?? "").TrimStart('\\');
+        if (t.StartsWith(@"Microsoft\", StringComparison.OrdinalIgnoreCase)) return true;   // \Microsoft\Windows\... built-in tasks
+        if (t.StartsWith(@"SoftLanding\", StringComparison.OrdinalIgnoreCase)) return true; // Windows tips / Action Center tasks
+        return IsStoreAppProgram(runs);
+    }
+
+    /// <summary>Services run from the Store apps folder or Defender's own platform folder.</summary>
+    public static bool IsTrustedServicePath(string? imagePath)
+    {
+        if (IsStoreAppProgram(imagePath)) return true;
+        var exe = ExtractExe(imagePath);
+        return exe.Contains(@"\ProgramData\Microsoft\Windows Defender\Platform\", StringComparison.OrdinalIgnoreCase) && !exe.Contains("..");
+    }
+
+    /// <summary>True if any entry of the user's ignore list (3+ characters) appears in any of the given texts.</summary>
+    public static bool IsIgnored(IEnumerable<string> ignoreList, params string?[] texts) =>
+        ignoreList.Any(p => p.Trim().Length >= 3 && texts.Any(t => t?.Contains(p.Trim(), StringComparison.OrdinalIgnoreCase) == true));
+
+    /// <summary>What to add to the ignore list for a given alert: the program if there is one, otherwise the task/service/rule name.</summary>
+    public static string? IgnoreKeyFor(ThreatEvent e)
+    {
+        string? Get(string k) => e.Extra is not null && e.Extra.TryGetValue(k, out var v) && !string.IsNullOrWhiteSpace(v) ? v : null;
+        if (Get("Runs") is { } runs && ExtractExe(runs) is { Length: > 3 } exe) return exe;
+        if (!string.IsNullOrWhiteSpace(e.FilePath) && ExtractExe(e.FilePath) is { Length: > 3 } fp) return fp;
+        if (Get("Task") is { } task) return task;
+        var colon = e.Title.IndexOf(": ", StringComparison.Ordinal);
+        return colon > 0 && colon + 2 < e.Title.Length ? e.Title[(colon + 2)..] : null;
+    }
+}

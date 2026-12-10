@@ -27,7 +27,10 @@ public sealed class ThreatEngine : IDisposable
     public Lookups Lookups { get; }
     public BackupService Backup { get; }
     public AppFirewall Firewall { get; private set; } = null!;
+    public IpBlockList IpBlocks { get; private set; } = null!;
     private Timer? _expiryTimer;
+    private Timer? _countryTimer;
+    private readonly ConcurrentDictionary<string, DateTime> _countrySeen = new();
     public IntelDb Intel => Feeds.Current;
 
     /// <summary>IP → domain name, learned from DNS lookups, so connections can show which site they belong to.</summary>
@@ -51,6 +54,7 @@ public sealed class ThreatEngine : IDisposable
         Lookups = new Lookups(() => Secrets);
         Backup = new BackupService(this);
         Firewall = new AppFirewall();
+        IpBlocks = new IpBlockList(() => Settings);
     }
 
     public void Start()
@@ -70,8 +74,12 @@ public sealed class ThreatEngine : IDisposable
         _loop = Task.Run(ProcessLoop);
         StartDetectors();
         Backup.Start();
-        _expiryTimer = new Timer(_ => { try { Firewall.RemoveExpired(DateTime.UtcNow); } catch (Exception ex) { AppLog.Error("Expiring app blocks", ex); } },
-            null, TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(1));
+        _expiryTimer = new Timer(_ =>
+        {
+            try { Firewall.RemoveExpired(DateTime.UtcNow); } catch (Exception ex) { AppLog.Error("Expiring app blocks", ex); }
+            try { IpBlocks.RemoveExpired(DateTime.UtcNow); } catch (Exception ex) { AppLog.Error("Expiring IP blocks", ex); }
+        }, null, TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(1));
+        _countryTimer = new Timer(_ => CheckBlockedCountries(), null, TimeSpan.FromSeconds(20), TimeSpan.FromSeconds(10));
     }
 
     private void StartDetectors()
@@ -134,6 +142,7 @@ public sealed class ThreatEngine : IDisposable
         {
             try
             {
+                if (IsIgnoredByUser(e)) continue;
                 await EnrichAsync(e);
                 MaybeAutoBlock(e);
                 Store.Add(e);
@@ -172,16 +181,62 @@ public sealed class ThreatEngine : IDisposable
     private void MaybeAutoBlock(ThreatEvent e)
     {
         MaybeAutoBlockApp(e);
-        if (!Settings.AutoBlock || e.Severity < Severity.High || !NetUtil.IsPublic(e.SourceIp)) return;
-        if (e.Category is not (ThreatCategory.MaliciousIP or ThreatCategory.BotnetActivity or ThreatCategory.BruteForce
-            or ThreatCategory.PortScan or ThreatCategory.DDoS)) return;
-        if (Settings.BlockedIps.Contains(e.SourceIp!)) { e.Action = "Blocked (already)"; return; }
-        if (FirewallBlocker.Block(e.SourceIp!))
+        var reason = BlockRules.Evaluate(e, Settings);
+        if (reason is null) return;
+        if (IpBlocks.IsBlocked(e.SourceIp)) { e.Action = "Blocked (already)"; return; }
+        var hours = Settings.BlockRuleHours;
+        var err = IpBlocks.Block(e.SourceIp!, reason, hours > 0 ? TimeSpan.FromHours(hours) : null, automatic: true, e.CountryCode);
+        if (err is null)
         {
-            lock (Settings) Settings.BlockedIps.Add(e.SourceIp!);
-            SettingsStore.SaveSettings(Settings);
-            e.Action = "Blocked automatically (Windows Firewall)";
+            e.Action = hours > 0 ? $"Blocked automatically for {hours} h ({reason})" : $"Blocked automatically ({reason})";
+            (e.Extra ??= new())["Blocking rule"] = reason;
         }
+        else AppLog.Warn($"Auto-block of {e.SourceIp} failed: {err}");
+    }
+
+    /// <summary>Low/medium persistence and firewall-rule alerts matching the user's "don't alert about this" list.</summary>
+    private bool IsIgnoredByUser(ThreatEvent e)
+    {
+        if (e.Category is not (ThreatCategory.Persistence or ThreatCategory.DefenseEvasion) || e.Severity >= Severity.High) return false;
+        var list = Settings.IgnoredPersistence;
+        if (list.Count == 0) return false;
+        string? X(string k) => e.Extra is not null && e.Extra.TryGetValue(k, out var v) ? v : null;
+        return PersistenceFilter.IsIgnored(list, e.Title, e.FilePath, e.ProcessName, X("Runs"), X("Task"));
+    }
+
+    /// <summary>
+    /// "Block these countries": every 10 s, look for connections from (and optionally to) those countries
+    /// in the live connection list and report them, which blocks them through the normal pipeline.
+    /// </summary>
+    private void CheckBlockedCountries()
+    {
+        try
+        {
+            var s = Settings;
+            if (s.BlockCountries.Count == 0 || Connections is not { } conns) return;
+            var now = DateTime.UtcNow;
+            foreach (var c in conns.Snapshot)
+            {
+                var inbound = c.Direction == "In";
+                if (!inbound && !s.BlockCountriesOutbound) continue;
+                if (c.CountryCode.Length != 2 || !s.BlockCountries.Contains(c.CountryCode, StringComparer.OrdinalIgnoreCase)) continue;
+                if (!NetUtil.IsPublic(c.RemoteIp) || IpBlocks.IsBlocked(c.RemoteIp)) continue;
+                if (_countrySeen.TryGetValue(c.RemoteIp, out var seen) && now - seen < TimeSpan.FromMinutes(10)) continue;
+                _countrySeen[c.RemoteIp] = now;
+                var country = c.Country.Length > 0 ? c.Country : c.CountryCode;
+                Report(new ThreatEvent
+                {
+                    Category = inbound ? ThreatCategory.RemoteAccess : ThreatCategory.MaliciousIP, Severity = Severity.Low,
+                    Title = inbound ? $"Connection from a blocked country: {c.RemoteIp} ({c.CountryCode})" : $"{c.Process} connected to a blocked country: {c.RemoteIp} ({c.CountryCode})",
+                    Description = $"{(inbound ? "An incoming" : "An outgoing")} connection {(inbound ? "from" : "to")} {c.RemoteIp} ({country}) was seen for {c.Process}. " +
+                                  "That country is on your block list in Settings → Automatic response, so the IP is being blocked.",
+                    SourceIp = c.RemoteIp, SourcePort = c.RemotePort > 0 ? c.RemotePort : null, CountryCode = c.CountryCode,
+                    Direction = inbound ? TrafficDirection.Inbound : TrafficDirection.Outbound, ProcessName = c.Process,
+                    ProcessId = c.Pid > 0 ? c.Pid : null, Domain = c.Domain.Length > 0 ? c.Domain : null, Detector = "Blocking rules",
+                }, notify: false);
+            }
+        }
+        catch (Exception ex) { AppLog.Error("Country block check", ex); }
     }
 
     /// <summary>Cuts a program off when it is caught talking to a botnet server or flooding the network (if enabled).</summary>
@@ -243,6 +298,7 @@ public sealed class ThreatEngine : IDisposable
         AppLog.Info("ThreatX stopping");
         StopDetectors();
         _expiryTimer?.Dispose();
+        _countryTimer?.Dispose();
         Backup.Dispose();
         _queue.Writer.TryComplete();
         _cts.Cancel();
