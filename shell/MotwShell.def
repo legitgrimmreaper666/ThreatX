@@ -1,0 +1,4 @@
+LIBRARY MotwShell
+EXPORTS
+    DllGetClassObject PRIVATE
+    DllCanUnloadNow PRIVATE
