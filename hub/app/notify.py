@@ -6,7 +6,7 @@ Telegram (recommended on Samsung phones):
 
 ntfy:
 Configured with environment variables (docker-compose.yml → environment):
-  NTFY_TOPIC            required to switch it on, e.g. threatx-7Hq2mX9pLs4vB8nR3kD1
+  NTFY_TOPIC            required to switch it on, e.g. threatx-yourrandomname
   NTFY_URL              server, default https://ntfy.sh (or your own ntfy server)
   NTFY_TOKEN            optional access token (tk_…) if your topic/server needs one
   NTFY_MIN_SEVERITY     Info | Low | Medium | High | Critical   (default Low)
